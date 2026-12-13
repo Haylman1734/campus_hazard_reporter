@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'onboarding_screen.dart';
-// flutter run -d edge
 // cd campus_hazard_reporter
+// flutter run -d emulator-5554
 
 void main() {
   runApp(MyApp());
@@ -18,7 +18,7 @@ class MyApp extends StatelessWidget {
       // ThemeData is defined only once here and used by every screen
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: mainColor),
-        scaffoldBackgroundColor: Colors.white,
+        scaffoldBackgroundColor: Color(0xFFFFF8F3),
         appBarTheme: AppBarTheme(
           backgroundColor: mainColor,
           foregroundColor: Colors.white,

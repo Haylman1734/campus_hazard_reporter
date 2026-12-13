@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'data.dart';
+import 'models.dart';
+import 'database_helper.dart';
 
-// This screen is used for both creating and editing.
+// This screen is used for BOTH creating and editing.
+// If a hazard is given, we are editing. If not, we are creating a new one.
 class HazardFormScreen extends StatefulWidget {
-  final Map<String, String>? hazard;
+  final Hazard? hazard;
 
   HazardFormScreen({this.hazard});
 
@@ -13,11 +16,14 @@ class HazardFormScreen extends StatefulWidget {
 
 class _HazardFormScreenState extends State<HazardFormScreen> {
   final formKey = GlobalKey<FormState>();
+  DatabaseHelper dbHelper = DatabaseHelper();
+
   TextEditingController titleController = TextEditingController();
   TextEditingController locationController = TextEditingController();
   TextEditingController descriptionController = TextEditingController();
 
-  String selectedCategory = categories[0];
+  List<Category> categories = []; // loaded from the database
+  int? selectedCategoryId;
   String selectedSeverity = 'Medium';
   String selectedStatus = 'Open';
 
@@ -26,50 +32,76 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
   @override
   void initState() {
     super.initState();
-    // If there is a hazard, fill the form with its details
+    // If we received a hazard, fill the form with its details
     if (widget.hazard != null) {
       isEditing = true;
-      titleController.text = widget.hazard!['title']!;
-      locationController.text = widget.hazard!['location']!;
-      descriptionController.text = widget.hazard!['description']!;
-      selectedCategory = widget.hazard!['category']!;
-      selectedSeverity = widget.hazard!['severity']!;
-      selectedStatus = widget.hazard!['status']!;
+      titleController.text = widget.hazard!.title;
+      locationController.text = widget.hazard!.location;
+      descriptionController.text = widget.hazard!.description;
+      selectedCategoryId = widget.hazard!.categoryId;
+      selectedSeverity = widget.hazard!.severity;
+      selectedStatus = widget.hazard!.status;
     }
+    loadCategories();
+  }
+
+  // Gets the category list from the database for the dropdown
+  Future<void> loadCategories() async {
+    List<Category> list = await dbHelper.getCategories();
+    setState(() {
+      categories = list;
+      if (selectedCategoryId == null && list.isNotEmpty) {
+        selectedCategoryId = list[0].id;
+      }
+    });
+  }
+
+  // CREATE
+  Future<void> createHazard() async {
+    Hazard newHazard = Hazard(
+      title: titleController.text,
+      location: locationController.text,
+      description: descriptionController.text,
+      severity: selectedSeverity,
+      status: 'Open',
+      categoryId: selectedCategoryId!,
+    );
+    await dbHelper.insertHazard(newHazard);
+    if (!mounted) return;
+    Navigator.pop(context);
+  }
+
+  // UPDATE
+  Future<void> updateHazard() async {
+    Hazard updated = Hazard(
+      id: widget.hazard!.id,
+      title: titleController.text,
+      location: locationController.text,
+      description: descriptionController.text,
+      severity: selectedSeverity,
+      status: selectedStatus,
+      categoryId: selectedCategoryId!,
+    );
+    await dbHelper.updateHazard(updated);
+    if (!mounted) return;
+    Navigator.pop(context);
+  }
+
+  // DELETE
+  Future<void> deleteHazard() async {
+    await dbHelper.deleteHazard(widget.hazard!.id!);
+    if (!mounted) return;
+    Navigator.pop(context);
   }
 
   void saveHazard() {
     if (formKey.currentState!.validate()) {
       if (isEditing) {
-        // update the existing hazard
-        widget.hazard!['title'] = titleController.text;
-        widget.hazard!['location'] = locationController.text;
-        widget.hazard!['description'] = descriptionController.text;
-        widget.hazard!['category'] = selectedCategory;
-        widget.hazard!['severity'] = selectedSeverity;
-        widget.hazard!['status'] = selectedStatus;
+        updateHazard();
       } else {
-        // add a new hazard to the top of the list
-        hazards.insert(0, {
-          'title': titleController.text,
-          'location': locationController.text,
-          'description': descriptionController.text,
-          'category': selectedCategory,
-          'severity': selectedSeverity,
-          'status': 'Open',
-        });
+        createHazard();
       }
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(isEditing ? 'Report updated' : 'Hazard reported. Thank you!')),
-      );
-      Navigator.pop(context);
     }
-  }
-
-  void deleteHazard() {
-    hazards.remove(widget.hazard);
-    Navigator.pop(context);
   }
 
   @override
@@ -122,21 +154,26 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
                     },
                   ),
                   SizedBox(height: 15),
-                  DropdownButtonFormField<String>(
-                    value: selectedCategory,
-                    decoration: InputDecoration(
-                      labelText: 'Category',
-                      prefixIcon: Icon(Icons.category),
+
+                  // Show a loading circle until the categories are loaded
+                  if (categories.isEmpty)
+                    CircularProgressIndicator()
+                  else
+                    DropdownButtonFormField<int>(
+                      value: selectedCategoryId,
+                      decoration: InputDecoration(
+                        labelText: 'Category',
+                        prefixIcon: Icon(Icons.category),
+                      ),
+                      items: categories.map((item) {
+                        return DropdownMenuItem(value: item.id, child: Text(item.name));
+                      }).toList(),
+                      onChanged: (value) {
+                        setState(() {
+                          selectedCategoryId = value;
+                        });
+                      },
                     ),
-                    items: categories.map((item) {
-                      return DropdownMenuItem(value: item, child: Text(item));
-                    }).toList(),
-                    onChanged: (value) {
-                      setState(() {
-                        selectedCategory = value!;
-                      });
-                    },
-                  ),
                   SizedBox(height: 15),
                   DropdownButtonFormField<String>(
                     value: selectedSeverity,
@@ -190,11 +227,11 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
                   ],
 
                   SizedBox(height: 15),
-                  // Photo box
+                  // Photo box (real photo upload is not required yet)
                   InkWell(
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Photo upload coming')),
+                        SnackBar(content: Text('Photo upload coming soon')),
                       );
                     },
                     child: Container(

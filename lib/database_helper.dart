@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
 import 'models.dart';
 
@@ -19,12 +21,13 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
       onConfigure: (db) async {
         // makes SQLite check that category_id really exists
         await db.execute('PRAGMA foreign_keys = ON');
       },
       onCreate: createTables,
+      onUpgrade: upgradeDatabase,
     );
   }
 
@@ -50,6 +53,8 @@ class DatabaseHelper {
       )
     ''');
 
+    await createUsersTable(db);
+
     // Default categories so the dropdown is not empty
     List<String> names = [
       'Broken Facility',
@@ -62,6 +67,26 @@ class DatabaseHelper {
     ];
     for (var name in names) {
       await db.insert('categories', {'name': name});
+    }
+  }
+
+  // The users table was added in version 2
+  Future<void> createUsersTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        password TEXT NOT NULL
+      )
+    ''');
+  }
+
+  // Runs when an older database is opened by the newer app,
+  // so existing reports are kept
+  Future<void> upgradeDatabase(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await createUsersTable(db);
     }
   }
 
@@ -135,5 +160,43 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [id],
     );
+  }
+
+  // ---------- USERS ----------
+
+  // Passwords are never stored as plain text
+  String hashPassword(String password) {
+    return sha256.convert(utf8.encode(password)).toString();
+  }
+
+  Future<bool> emailExists(String email) async {
+    final db = await database;
+    List<Map<String, dynamic>> rows = await db.query(
+      'users',
+      where: 'email = ?',
+      whereArgs: [email],
+    );
+    return rows.isNotEmpty;
+  }
+
+  // REGISTER
+  Future<int> registerUser(String name, String email, String password) async {
+    final db = await database;
+    User user = User(name: name, email: email, password: hashPassword(password));
+    return await db.insert('users', user.toMap());
+  }
+
+  // LOGIN: returns the user if email and password match, otherwise null
+  Future<User?> loginUser(String email, String password) async {
+    final db = await database;
+    List<Map<String, dynamic>> rows = await db.query(
+      'users',
+      where: 'email = ? AND password = ?',
+      whereArgs: [email, hashPassword(password)],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    return User.fromMap(rows.first);
   }
 }

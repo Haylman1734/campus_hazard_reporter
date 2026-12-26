@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'data.dart';
 import 'models.dart';
 import 'database_helper.dart';
@@ -28,6 +29,7 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
   String selectedStatus = 'Open';
 
   bool isEditing = false;
+  bool loadingLocation = false;
 
   @override
   void initState() {
@@ -56,42 +58,130 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
     });
   }
 
+  void showMessage(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  // DEVICE FEATURE: fills the location box using the phone's GPS
+  Future<void> getCurrentLocation() async {
+    // 1. Is location (GPS) switched on in the phone?
+    bool serviceOn = await Geolocator.isLocationServiceEnabled();
+    if (!serviceOn) {
+      showMessage('Location is turned off. Please turn on GPS or type the location.');
+      return;
+    }
+
+    // 2. Do we have permission? If not, ask the user
+    LocationPermission permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    // 3. The user said no: the app still works, they type the location
+    if (permission == LocationPermission.denied) {
+      showMessage('Location permission refused. You can type the location instead.');
+      return;
+    }
+
+    // 4. The user said "don't ask again": only the phone settings can change it
+    if (permission == LocationPermission.deniedForever) {
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Location permission needed'),
+          content: Text('Location is blocked for this app. Open settings to allow it, or type the location instead.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () {
+                Geolocator.openAppSettings();
+                Navigator.pop(context);
+              },
+              child: Text('Open Settings'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    // 5. Permission granted: get the position
+    setState(() {
+      loadingLocation = true;
+    });
+    try {
+      Position position = await Geolocator.getCurrentPosition(
+        locationSettings: LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      locationController.text =
+          '${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}';
+    } catch (e) {
+      showMessage('Could not get your location. Please type it instead.');
+    }
+    if (!mounted) return;
+    setState(() {
+      loadingLocation = false;
+    });
+  }
+
   // CREATE
   Future<void> createHazard() async {
-    Hazard newHazard = Hazard(
-      title: titleController.text,
-      location: locationController.text,
-      description: descriptionController.text,
-      severity: selectedSeverity,
-      status: 'Open',
-      categoryId: selectedCategoryId!,
-    );
-    await dbHelper.insertHazard(newHazard);
-    if (!mounted) return;
-    Navigator.pop(context);
+    try {
+      Hazard newHazard = Hazard(
+        title: titleController.text,
+        location: locationController.text,
+        description: descriptionController.text,
+        severity: selectedSeverity,
+        status: 'Open',
+        categoryId: selectedCategoryId!,
+      );
+      await dbHelper.insertHazard(newHazard);
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      showMessage('Could not save the report. Please try again.');
+    }
   }
 
   // UPDATE
   Future<void> updateHazard() async {
-    Hazard updated = Hazard(
-      id: widget.hazard!.id,
-      title: titleController.text,
-      location: locationController.text,
-      description: descriptionController.text,
-      severity: selectedSeverity,
-      status: selectedStatus,
-      categoryId: selectedCategoryId!,
-    );
-    await dbHelper.updateHazard(updated);
-    if (!mounted) return;
-    Navigator.pop(context);
+    try {
+      Hazard updated = Hazard(
+        id: widget.hazard!.id,
+        title: titleController.text,
+        location: locationController.text,
+        description: descriptionController.text,
+        severity: selectedSeverity,
+        status: selectedStatus,
+        categoryId: selectedCategoryId!,
+      );
+      await dbHelper.updateHazard(updated);
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      showMessage('Could not update the report. Please try again.');
+    }
   }
 
   // DELETE
   Future<void> deleteHazard() async {
-    await dbHelper.deleteHazard(widget.hazard!.id!);
-    if (!mounted) return;
-    Navigator.pop(context);
+    try {
+      await dbHelper.deleteHazard(widget.hazard!.id!);
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      showMessage('Could not delete the report. Please try again.');
+    }
   }
 
   void saveHazard() {
@@ -152,6 +242,22 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
                       }
                       return null;
                     },
+                  ),
+                  SizedBox(height: 15),
+
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: loadingLocation ? null : getCurrentLocation,
+                      icon: loadingLocation
+                          ? SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Icon(Icons.my_location),
+                      label: Text(loadingLocation ? 'Getting location...' : 'Use my current location'),
+                    ),
                   ),
                   SizedBox(height: 15),
 
@@ -226,31 +332,6 @@ class _HazardFormScreenState extends State<HazardFormScreen> {
                     ),
                   ],
 
-                  SizedBox(height: 15),
-                  // Photo box (real photo upload is not required yet)
-                  InkWell(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Photo upload coming soon')),
-                      );
-                    },
-                    child: Container(
-                      height: 90,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: mainColor),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add_a_photo, color: mainColor),
-                          Text('Add Photo (optional)'),
-                        ],
-                      ),
-                    ),
-                  ),
                   SizedBox(height: 25),
                   ElevatedButton(
                     onPressed: saveHazard,

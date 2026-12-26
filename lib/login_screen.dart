@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'data.dart';
+import 'models.dart';
+import 'database_helper.dart';
 import 'dashboard_screen.dart';
 import 'register_screen.dart';
 
@@ -13,14 +15,38 @@ class _LoginScreenState extends State<LoginScreen> {
   TextEditingController emailController = TextEditingController();
   TextEditingController passwordController = TextEditingController();
   bool hidePassword = true;
+  DatabaseHelper dbHelper = DatabaseHelper();
 
-  void login() {
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  Future<void> login() async {
     // validate() runs all the validator functions in the form
     if (formKey.currentState!.validate()) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => DashboardScreen()),
-      );
+      try {
+        // check the email and password against the database
+        User? user = await dbHelper.loginUser(
+          emailController.text.trim().toLowerCase(),
+          passwordController.text,
+        );
+        if (!mounted) return;
+
+        if (user == null) {
+          showMessage('Wrong email or password');
+          return;
+        }
+
+        currentUser = user; // remember who is logged in
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => DashboardScreen()),
+        );
+      } catch (e) {
+        showMessage('Something went wrong. Please try again.');
+      }
     }
   }
 

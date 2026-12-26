@@ -61,7 +61,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Hello, Student!',
+                    'Hello, ${currentUser!.name}!',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 22,
@@ -175,17 +175,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           SizedBox(height: 10),
           Text(
-            'Student User',
+            currentUser!.name,
             style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
-          Text('student@campus.edu'),
+          Text(currentUser!.email),
           SizedBox(height: 30),
           ElevatedButton(
             style: ElevatedButton.styleFrom(minimumSize: Size(150, 45)),
             onPressed: () {
-              Navigator.pushReplacement(
+              currentUser = null; // forget the user
+              // remove every screen and go back to Login
+              Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (context) => LoginScreen()),
+                (route) => false,
               );
             },
             child: Text('Log Out'),

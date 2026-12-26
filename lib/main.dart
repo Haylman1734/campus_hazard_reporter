@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'data.dart';
 import 'onboarding_screen.dart';
-// cd campus_hazard_reporter
-// flutter run -d emulator-5554
+//cd campus_hazard_reporter
+//flutter run -d emulator-5554
 
 void main() {
   runApp(MyApp());

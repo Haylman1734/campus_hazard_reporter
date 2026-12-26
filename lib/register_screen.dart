@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'database_helper.dart';
 
 class RegisterScreen extends StatefulWidget {
   @override
@@ -11,13 +12,39 @@ class _RegisterScreenState extends State<RegisterScreen> {
   TextEditingController emailController = TextEditingController();
   TextEditingController passwordController = TextEditingController();
   TextEditingController confirmController = TextEditingController();
+  DatabaseHelper dbHelper = DatabaseHelper();
 
-  void register() {
+  void showMessage(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text)),
+    );
+  }
+
+  Future<void> register() async {
     if (formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Account created! Please log in.')),
-      );
-      Navigator.pop(context); // go back to the login screen
+      try {
+        String email = emailController.text.trim().toLowerCase();
+
+        // two accounts cannot use the same email
+        bool exists = await dbHelper.emailExists(email);
+        if (!mounted) return;
+        if (exists) {
+          showMessage('This email is already registered');
+          return;
+        }
+
+        await dbHelper.registerUser(
+          nameController.text.trim(),
+          email,
+          passwordController.text,
+        );
+        if (!mounted) return;
+
+        showMessage('Account created! Please log in.');
+        Navigator.pop(context); // go back to the login screen
+      } catch (e) {
+        showMessage('Could not create the account. Please try again.');
+      }
     }
   }
 
